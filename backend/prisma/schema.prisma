@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlanTier {
+  free
+  pro
+}
+
+enum EmailProviderType {
+  gmail
+  outlook
+  yahoo
+  imap
+  mock
+}
+
+enum AccountStatus {
+  connected
+  error
+  disconnected
+}
+
+enum TxnType {
+  income
+  expense
+}
+
+enum TxnSource {
+  email
+  manual
+  paste
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  planTier     PlanTier @default(free)
+  trialStart   DateTime @default(now())
+  // 3-month trial from signup (PRD 3.3)
+  trialEnd     DateTime
+  // ISO 3166-1 alpha-2 (e.g. GB, NG, US). Captured at signup from browser
+  // locale, editable later in Setup — drives homeCurrency, not hardcoded per bank.
+  country      String   @default("GB")
+  // ISO 4217 the dashboard reports in (derived from country at signup, editable).
+  homeCurrency String   @default("GBP")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  linkedAccounts LinkedEmailAccount[]
+  themes         Theme[]
+  transactions   Transaction[]
+}
+
+// Bank reference data (sender allowlist, brand colour, name matchers) used to
+// identify which bank sent a notification email (PRD 9.3). Lives in the DB —
+// not a hardcoded array — so a future admin layer can add/edit banks without
+// a code deploy. Global/shared across users for now (no per-user overrides).
+model Bank {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  color          String
+  // Sender domains trusted as notification sources for this bank, e.g. "@barclays.co.uk".
+  senderDomains  String[]
+  // Regex source strings (case-insensitive) matched against sender/body text as a fallback.
+  nameMatchers   String[]
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model LinkedEmailAccount {
+  id        String            @id @default(cuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider  EmailProviderType
+  address   String
+  label     String
+  color     String            @default("#888780")
+
+  // Placeholder only — encrypt at rest before storing real tokens. See README.
+  oauthRefreshTokenEnc String?
+
+  // Per-provider resumable cursor: Gmail historyId / Graph delta token / IMAP UID
+  syncCursor    String?
+  lastSyncedAt  DateTime?
+  status        AccountStatus @default(connected)
+  createdAt     DateTime      @default(now())
+
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Theme {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String
+  color      String
+  bgColor    String
+  textColor  String
+  // Case-insensitive substring keywords. First match wins (array order = priority).
+  keywords   String[]
+  isSystem   Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Transaction {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime
+  description String
+  // Signed: negative = expense, positive = income. `type` kept for query convenience.
+  amount      Decimal   @db.Decimal(14, 2)
+  // ISO 4217 code of the amount above (GBP/USD/NGN...). Dashboard aggregates
+  // convert to GBP for summing; the ledger displays the original currency.
+  currency    String    @default("GBP")
+  type        TxnType
+  bank        String
+
+  sourceAccountId String?
+  sourceAccount   LinkedEmailAccount? @relation(fields: [sourceAccountId], references: [id], onDelete: SetNull)
+
+  themeId     String
+  theme       Theme     @relation(fields: [themeId], references: [id])
+  // true once a user manually reassigns — protects the choice from "re-assign all"
+  themeLocked Boolean   @default(false)
+
+  // hash(userId + bank + amount + date + description [+ sourceMessageId]) — dedupe key
+  fingerprint     String
+  source          TxnSource
+  sourceMessageId String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, fingerprint])
+  @@index([userId, date])
+  @@index([userId, themeId])
+  @@index([userId, bank])
+}

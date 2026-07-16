@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm -v)",
+      "Bash(brew list *)",
+      "Bash(brew services *)",
+      "Bash(xcode-select -p)",
+      "Read(//usr/local/bin/**)",
+      "Bash(find / -maxdepth 4 -iname \"brew\" -type f)",
+      "Bash(ls -la /opt/homebrew/ 2>&1; echo \"---\"; ps aux | grep -i brew | grep -v grep; echo \"---\"; ls -la /opt/homebrew/Homebrew 2>&1)",
+      "Bash(break)",
+      "Bash(npm install *)",
+      "Bash(npx prisma *)",
+      "Bash(npm run *)",
+      "Bash(tee /private/tmp/claude-501/-Users-mac-Desktop-finance-tracker/759a6bbb-d847-494a-883f-45ec2ee49522/scratchpad/backend.log)",
+      "Bash(curl -s http://localhost:4000/api/health)",
+      "Bash(curl -s http://localhost:4000/)",
+      "Bash(disown)",
+      "Bash(node -e \"let d='';process.stdin.on\\('data',c=>d+=c\\);process.stdin.on\\('end',\\(\\)=>console.log\\(JSON.stringify\\(JSON.parse\\(d\\),null,2\\)\\)\\)\")",
+      "Bash(npx tsc *)",
+      "Bash(lsof -ti :4000 -sTCP:LISTEN)",
+      "Bash(xargs -r kill)"
+    ]
+  }
+}
